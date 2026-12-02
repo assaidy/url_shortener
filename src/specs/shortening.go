@@ -19,6 +19,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The request body contains invalid JSON.", handlers.ErrInvalidJson)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation.", handlers.ErrInvalidPayload)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetUrls = moon.NewApiSpec(
@@ -34,6 +35,7 @@ var (
 		moon.WithResponse(jsonResponse(http.StatusOK, "The current user's short links.", urlPageSchema)),
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The limit, sort, or cursor is invalid.", moon.ErrBadRequest, handlers.ErrInvalidCursor)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetOneUrl = moon.NewApiSpec(
@@ -46,6 +48,7 @@ var (
 		moon.WithResponse(jsonResponse(http.StatusOK, "The short link.", urlSchema)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The link was not found.", handlers.ErrUrlNotFound)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	EditUrl = moon.NewApiSpec(
@@ -61,6 +64,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The link was not found.", handlers.ErrUrlNotFound)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation.", handlers.ErrInvalidPayload)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	DeleteUrl = moon.NewApiSpec(
@@ -73,5 +77,6 @@ var (
 		moon.WithResponse(emptyResponse(http.StatusOK, "The link was deleted.")),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The link was not found.", handlers.ErrUrlNotFound)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 )

@@ -3,6 +3,7 @@ package specs
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/assaidy/moon"
@@ -43,6 +44,11 @@ func jsonResponse(status int, description string, schema any) moon.ApiResponse {
 			"application/json": {Schema: schema},
 		},
 	}
+}
+
+// rateLimitedResponse documents the 429 response returned by the rate limiter.
+func rateLimitedResponse() moon.ApiResponse {
+	return errorResponse(http.StatusTooManyRequests, "The client exceeded the rate limit for this endpoint.", moon.ErrTooManyRequests)
 }
 
 // errorResponse documents the error kinds that can be returned under one status

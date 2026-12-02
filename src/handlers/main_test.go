@@ -291,6 +291,7 @@ func setupTestAppWithDB(t *testing.T) (*moon.App, string, *logRecorder) {
 	app.AddService(shortening_service.New())
 	app.AddService(redirection_service.New())
 
+	routes.EnableRateLimiting = false
 	routes.Map(app)
 
 	require.NoError(t, app.StartServices())

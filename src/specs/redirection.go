@@ -27,6 +27,7 @@ var (
 		}),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The alias was not found.", moon.ErrNotFound)),
 		moon.WithResponse(errorResponse(http.StatusGone, "The link is expired or inactive.", moon.ErrGone)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetRedirections = moon.NewApiSpec(
@@ -41,6 +42,7 @@ var (
 		moon.WithResponse(jsonResponse(http.StatusOK, "The current user's redirection records.", redirectionPageSchema)),
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The cursor or sort is invalid.", handlers.ErrInvalidCursor, moon.ErrBadRequest)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetOneRedirection = moon.NewApiSpec(
@@ -53,6 +55,7 @@ var (
 		moon.WithResponse(jsonResponse(http.StatusOK, "The redirection record.", redirectionSchema)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The redirection was not found.", handlers.ErrRedirectionNotFound)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetUrlRedirections = moon.NewApiSpec(
@@ -69,5 +72,6 @@ var (
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The cursor or sort is invalid.", handlers.ErrInvalidCursor, moon.ErrBadRequest)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusNotFound, "The link was not found.", handlers.ErrUrlNotFound)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 )

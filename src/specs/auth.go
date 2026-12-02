@@ -18,6 +18,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The request body contains invalid JSON.", handlers.ErrInvalidJson)),
 		moon.WithResponse(errorResponse(http.StatusConflict, "The username is already taken.", handlers.ErrUsernameConflict)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation.", handlers.ErrInvalidPayload)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	Login = moon.NewApiSpec(
@@ -30,6 +31,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The request body contains invalid JSON.", handlers.ErrInvalidJson)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "The credentials are invalid.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation.", handlers.ErrInvalidPayload)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	Logout = moon.NewApiSpec(
@@ -40,6 +42,7 @@ var (
 		moon.WithSecurity(sessionSecurity),
 		moon.WithResponse(emptyResponse(http.StatusOK, "The session was deleted.")),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	EditUsername = moon.NewApiSpec(
@@ -54,6 +57,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusConflict, "The username is already taken.", handlers.ErrUsernameConflict)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation.", handlers.ErrInvalidPayload)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	EditPassword = moon.NewApiSpec(
@@ -67,6 +71,7 @@ var (
 		moon.WithResponse(errorResponse(http.StatusBadRequest, "The request body contains invalid JSON.", handlers.ErrInvalidJson)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
 		moon.WithResponse(errorResponse(http.StatusUnprocessableEntity, "The request payload failed validation or the current password is incorrect.", handlers.ErrInvalidPayload, handlers.ErrInvalidOldPassword)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	GetAccount = moon.NewApiSpec(
@@ -77,6 +82,7 @@ var (
 		moon.WithSecurity(sessionSecurity),
 		moon.WithResponse(jsonResponse(http.StatusOK, "The current user's account.", accountSchema)),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication failed.", moon.ErrUnauthorized)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 
 	DeleteAccount = moon.NewApiSpec(
@@ -87,5 +93,6 @@ var (
 		moon.WithSecurity(sessionCsrfSecurity),
 		moon.WithResponse(emptyResponse(http.StatusOK, "The account was deleted.")),
 		moon.WithResponse(errorResponse(http.StatusUnauthorized, "Authentication or CSRF validation failed.", moon.ErrUnauthorized)),
+		moon.WithResponse(rateLimitedResponse()),
 	)
 )

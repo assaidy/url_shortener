@@ -70,6 +70,7 @@ The API listens on `:3000`. Local development defaults live in the committed `.e
 - **Owner-Scoped Access:** Every link and analytics read is scoped to the authenticated account.
 - **Input Validation:** Request payloads, path parameters, and query parameters are validated on every endpoint.
 - **Request Isolation:** Authenticated requests hold a shared per-user lock so account deletion cannot race them.
+- **Rate Limiting:** Per-route, IP-based limits backed by Redis, with stricter limits on authentication and write endpoints.
 
 ### Observability
 - **Request Logging:** Structured logs with method, path, status, duration, and client IP.

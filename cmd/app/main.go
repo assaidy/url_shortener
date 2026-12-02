@@ -15,8 +15,6 @@ import (
 	_ "github.com/joho/godotenv/autoload"
 )
 
-// TODO: add rate limiting
-
 func main() {
 	logger := slog.New(log.NewWithOptions(os.Stderr, log.Options{ReportTimestamp: true}))
 
