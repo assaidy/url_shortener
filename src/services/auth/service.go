@@ -16,7 +16,6 @@ import (
 	"github.com/assaidy/url_shortener/src/services/auth/queries"
 	"github.com/assaidy/url_shortener/src/utils"
 	"github.com/assaidy/workers"
-	"github.com/assaidy/workers/lock"
 	redislock "github.com/jefferyjob/go-redislock"
 	redislock_adapter "github.com/jefferyjob/go-redislock/adapter/go-redis/V9"
 	"github.com/redis/go-redis/v9"
@@ -90,73 +89,35 @@ type Service interface {
 	CheckUser(ctx context.Context, userId uuid.UUID) (bool, error)
 }
 
-var (
-	_ moon.Service = (*impl)(nil)
-	_ Service      = (*impl)(nil)
-)
+var _ Service = (*impl)(nil)
 
 // Service manages user accounts, credentials, and authentication sessions.
 type impl struct {
-	db            *sql.DB
-	queries       *queries.Queries
-	rdb           *redis.Client
-	logger        *slog.Logger
-	workerManager *workers.WorkerManager
+	db      *sql.DB
+	queries *queries.Queries
+	rdb     *redis.Client
+	logger  *slog.Logger
 }
 
 // New returns a Service backed by db.
-func New() moon.ServiceConstructor {
-	return func(deps *moon.DependencyContainer) moon.Service {
-		logger := deps.Get[*slog.Logger]()
-		db := deps.Get[*sql.DB]()
-		rdb := deps.Get[*redis.Client]()
-
-		service := &impl{
-			db:      db,
-			queries: queries.New(db),
-			rdb:     rdb,
-			logger:  logger.WithGroup("auth"),
-			workerManager: workers.NewWorkerManager(
-				workers.WithLogger(logger.WithGroup("auth:workers")),
-				workers.WithLockGenerator(lock.NewRedisGenerator(rdb)),
-			),
-		}
-
-		service.workerManager.RegisterWorker(workers.NewWorker(
-			"session cleanup",
-			service.sessionCleanupJob,
-			workers.WithSchedules(workers.WeeklyAt(time.Friday, 2, 0)),
-			workers.WithTimeout(10*time.Minute),
-			workers.WithBackoffStrategy(workers.DecorrelatedJitterBackoff(10*time.Minute)),
-			workers.WithSingleInstance(),
-		))
-
-		return service
+func New(db *sql.DB, rdb *redis.Client, logger *slog.Logger, workerManager *workers.WorkerManager) *impl {
+	service := &impl{
+		db:      db,
+		queries: queries.New(db),
+		rdb:     rdb,
+		logger:  logger.WithGroup("auth"),
 	}
-}
 
-// Name implements [moon.Service].
-func (me *impl) Name() string {
-	return "auth"
-}
+	workerManager.RegisterWorker(workers.NewWorker(
+		"session cleanup",
+		service.sessionCleanupJob,
+		workers.WithSchedules(workers.WeeklyAt(time.Friday, 2, 0)),
+		workers.WithTimeout(10*time.Minute),
+		workers.WithBackoffStrategy(workers.DecorrelatedJitterBackoff(10*time.Minute)),
+		workers.WithSingleInstance(),
+	))
 
-// Start implements [moon.Service].
-func (me *impl) Start(deps *moon.DependencyContainer) error {
-	me.workerManager.Start()
-	deps.Set(Service(me))
-	return nil
-}
-
-// Stop implements [moon.Service].
-func (me *impl) Stop(deps *moon.DependencyContainer) error {
-	deps.Delete[Service]()
-	me.workerManager.Stop()
-	return nil
-}
-
-// IsReady implements [moon.Service].
-func (me *impl) IsReady() bool {
-	return true
+	return service
 }
 
 func (me *impl) Register(ctx context.Context, name, username, password string) error {

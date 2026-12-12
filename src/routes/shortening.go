@@ -8,7 +8,7 @@ import (
 	"github.com/assaidy/url_shortener/src/specs"
 )
 
-func mapShortening(app *moon.App) {
+func mapShortening(app *moon.App, newLimiter RateLimitingGenerator) {
 	app.MapPost("/urls", handlers.CreateUrl,
 		moon.WithMiddlewares(
 			newLimiter("urls:create", limiter.WithLimit(30), limiter.WithWindow(60)),

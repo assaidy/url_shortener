@@ -13,12 +13,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/assaidy/moon"
 	"github.com/assaidy/url_shortener/src/events"
 	"github.com/assaidy/url_shortener/src/services/shortening/queries"
 	"github.com/assaidy/url_shortener/src/utils"
 	"github.com/assaidy/workers"
-	"github.com/assaidy/workers/lock"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -86,83 +84,45 @@ type Service interface {
 	GetUrlByAlias(ctx context.Context, alias string) (*Url, error)
 }
 
-var (
-	_ moon.Service = (*impl)(nil)
-	_ Service      = (*impl)(nil)
-)
+var _ Service = (*impl)(nil)
 
 // impl is the PostgreSQL and Redis backed implementation of [Service].
 type impl struct {
-	db            *sql.DB
-	queries       *queries.Queries
-	rdb           *redis.Client
-	workerManager *workers.WorkerManager
+	db      *sql.DB
+	queries *queries.Queries
+	rdb     *redis.Client
 }
 
 // New returns a Service backed by the database and Redis client found in the
 // dependency container.
-func New() moon.ServiceConstructor {
-	return func(deps *moon.DependencyContainer) moon.Service {
-		logger := deps.Get[*slog.Logger]()
-		db := deps.Get[*sql.DB]()
-		rdb := deps.Get[*redis.Client]()
+func New(db *sql.DB, rdb *redis.Client, logger *slog.Logger, workerManager *workers.WorkerManager) *impl {
+	service := &impl{
+		db:      db,
+		queries: queries.New(db),
+		rdb:     rdb,
+	}
 
-		service := &impl{
-			db:      db,
-			queries: queries.New(db),
-			rdb:     rdb,
-			workerManager: workers.NewWorkerManager(
-				workers.WithLogger(logger.WithGroup("shortening:workers")),
-				workers.WithLockGenerator(lock.NewRedisGenerator(rdb)),
-			),
-		}
+	workerManager.RegisterWorker(
+		workers.NewWorker(
+			fmt.Sprintf("%q event consumer", events.UserDeletedEvent),
+			service.userDeletedEventConsumerJob,
+			workers.WithRetryDelay(time.Second),
+			workers.WithBackoffStrategy(workers.DecorrelatedJitterBackoff(10*time.Minute)),
+		),
+	)
 
-		service.workerManager.RegisterWorker(
+	for i := range urlClickEventConsumers {
+		workerManager.RegisterWorker(
 			workers.NewWorker(
-				fmt.Sprintf("%q event consumer", events.UserDeletedEvent),
-				service.userDeletedEventConsumerJob,
+				fmt.Sprintf("%q event consumer #%d", events.UrlClickedEvent, i+1),
+				service.urlClickedEventConsumerJob,
 				workers.WithRetryDelay(time.Second),
 				workers.WithBackoffStrategy(workers.DecorrelatedJitterBackoff(10*time.Minute)),
 			),
 		)
-
-		for i := range urlClickEventConsumers {
-			service.workerManager.RegisterWorker(
-				workers.NewWorker(
-					fmt.Sprintf("%q event consumer #%d", events.UrlClickedEvent, i+1),
-					service.urlClickedEventConsumerJob,
-					workers.WithRetryDelay(time.Second),
-					workers.WithBackoffStrategy(workers.DecorrelatedJitterBackoff(10*time.Minute)),
-				),
-			)
-		}
-
-		return service
 	}
-}
 
-// Name implements [moon.Service].
-func (me *impl) Name() string {
-	return "urls"
-}
-
-// Start implements [moon.Service].
-func (me *impl) Start(deps *moon.DependencyContainer) error {
-	me.workerManager.Start()
-	deps.Set(Service(me))
-	return nil
-}
-
-// Stop implements [moon.Service].
-func (me *impl) Stop(deps *moon.DependencyContainer) error {
-	deps.Delete[Service]()
-	me.workerManager.Stop()
-	return nil
-}
-
-// IsReady implements [moon.Service].
-func (me *impl) IsReady() bool {
-	return true
+	return service
 }
 
 // Url is a short url and its metadata.

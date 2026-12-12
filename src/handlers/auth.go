@@ -54,7 +54,7 @@ func Register(ctx *moon.Context) error {
 		return ErrInvalidPayload.WithDetails(err)
 	}
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	if err := authService.Register(ctx, request.Name, request.Username, request.Password); err != nil {
 		if errors.Is(err, auth_service.ErrUsernameConflict) {
@@ -84,7 +84,7 @@ func Login(ctx *moon.Context) error {
 		return ErrInvalidPayload.WithDetails(err)
 	}
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	session, err := authService.Login(ctx, request.Username, request.Password, ctx.GetHeader("User-Agent"))
 	if err != nil {
@@ -131,7 +131,7 @@ func HasSession(ctx *moon.Context) error {
 		return moon.ErrUnauthorized
 	}
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	session, err := authService.GetSession(ctx, sessionId)
 	if err != nil {
@@ -178,7 +178,7 @@ func HasSession(ctx *moon.Context) error {
 // returned unlock.
 func rlockUser(ctx *moon.Context, userId uuid.UUID) (unlock func(context.Context) error, err error) {
 	lock := redislock.New(
-		redislock_adapter.New(ctx.GetDependency[*redis.Client]()),
+		redislock_adapter.New(ctx.MustGetDependency[*redis.Client]()),
 		"users:"+userId.String(),
 		redislock.WithAutoRenew(),
 	)
@@ -193,7 +193,7 @@ func rlockUser(ctx *moon.Context, userId uuid.UUID) (unlock func(context.Context
 // deleted. The caller must defer the returned unlock.
 func wlockUser(ctx *moon.Context, userId uuid.UUID) (unlock func(context.Context) error, err error) {
 	lock := redislock.New(
-		redislock_adapter.New(ctx.GetDependency[*redis.Client]()),
+		redislock_adapter.New(ctx.MustGetDependency[*redis.Client]()),
 		"users:"+userId.String(),
 		redislock.WithAutoRenew(),
 	)
@@ -229,7 +229,7 @@ func HasCsrf(ctx *moon.Context) error {
 func Logout(ctx *moon.Context) error {
 	session := getCurrentSession(ctx)
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 	if err := authService.DeleteSession(ctx, session.Id, session.UserId); err != nil {
 		if errors.Is(err, auth_service.ErrUserNotFound) || errors.Is(err, auth_service.ErrSessionNotFound) {
 			return moon.ErrUnauthorized
@@ -262,7 +262,7 @@ func EditUsername(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	if err := authService.EditUsername(ctx, session.UserId, request.Username); err != nil {
 		if errors.Is(err, auth_service.ErrUsernameConflict) {
@@ -297,7 +297,7 @@ func EditPassword(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	if err := authService.EditPassword(ctx, session.Id, session.UserId, request.OldPassword, request.NewPassword); err != nil {
 		if errors.Is(err, auth_service.ErrInvalidOldPassword) {
@@ -315,7 +315,7 @@ func EditPassword(ctx *moon.Context) error {
 func GetAccount(ctx *moon.Context) error {
 	session := getCurrentSession(ctx)
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	account, err := authService.GetAccount(ctx, session.UserId)
 	if err != nil {
@@ -345,7 +345,7 @@ func DeleteAccount(ctx *moon.Context) error {
 	}
 	defer unlock(ctx)
 
-	authService := ctx.GetDependency[auth_service.Service]()
+	authService := ctx.MustGetDependency[auth_service.Service]()
 
 	if err := authService.DeleteAccount(ctx, session.UserId); err != nil {
 		if errors.Is(err, auth_service.ErrUserNotFound) {

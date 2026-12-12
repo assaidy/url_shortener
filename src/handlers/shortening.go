@@ -36,7 +36,7 @@ func CreateUrl(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	shorteningService := ctx.GetDependency[shortening_service.Service]()
+	shorteningService := ctx.MustGetDependency[shortening_service.Service]()
 	url, err := shorteningService.CreateUrl(ctx, session.UserId, request.Title, request.Url, request.ExpiresAt)
 	if err != nil {
 		return err
@@ -67,7 +67,7 @@ func GetOneUrl(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	shorteningService := ctx.GetDependency[shortening_service.Service]()
+	shorteningService := ctx.MustGetDependency[shortening_service.Service]()
 	url, err := shorteningService.GetUserUrl(ctx, session.UserId, urlId)
 	if err != nil {
 		if errors.Is(err, shortening_service.ErrUrlNotFound) {
@@ -104,7 +104,7 @@ func EditUrl(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	shorteningService := ctx.GetDependency[shortening_service.Service]()
+	shorteningService := ctx.MustGetDependency[shortening_service.Service]()
 	url, err := shorteningService.UpdateUserUrl(ctx, session.UserId, urlId, request.Title, request.ExpiresAt, request.IsActive)
 	if err != nil {
 		if errors.Is(err, shortening_service.ErrUrlNotFound) {
@@ -124,7 +124,7 @@ func DeleteUrl(ctx *moon.Context) error {
 
 	session := getCurrentSession(ctx)
 
-	shorteningService := ctx.GetDependency[shortening_service.Service]()
+	shorteningService := ctx.MustGetDependency[shortening_service.Service]()
 	if err := shorteningService.DeleteUserUrl(ctx, session.UserId, urlId); err != nil {
 		if errors.Is(err, shortening_service.ErrUrlNotFound) {
 			return ErrUrlNotFound
@@ -158,7 +158,7 @@ func GetUrls(ctx *moon.Context) error {
 		}
 	}
 
-	shorteningService := ctx.GetDependency[shortening_service.Service]()
+	shorteningService := ctx.MustGetDependency[shortening_service.Service]()
 	urls, err := shorteningService.GetUserUrls(
 		ctx,
 		getCurrentSession(ctx).UserId,

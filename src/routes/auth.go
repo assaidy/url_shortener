@@ -7,7 +7,7 @@ import (
 	"github.com/assaidy/url_shortener/src/specs"
 )
 
-func mapAuth(app *moon.App) {
+func mapAuth(app *moon.App, newLimiter RateLimitingGenerator) {
 	app.MapPost("/auth/register", handlers.Register,
 		moon.WithMiddlewares(newLimiter("auth:register", limiter.WithLimit(5), limiter.WithWindow(60))),
 		moon.WithApiSpec(specs.Register),

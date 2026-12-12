@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/assaidy/moon"
+	"github.com/assaidy/moon/handlers/limiter"
 	"github.com/assaidy/url_shortener/src/routes"
 	auth_service "github.com/assaidy/url_shortener/src/services/auth"
-	postgres_service "github.com/assaidy/url_shortener/src/services/postgres"
 	redirection_service "github.com/assaidy/url_shortener/src/services/redirection"
-	redis_service "github.com/assaidy/url_shortener/src/services/redis"
 	shortening_service "github.com/assaidy/url_shortener/src/services/shortening"
+	"github.com/assaidy/url_shortener/src/utils"
+	"github.com/assaidy/workers"
+	"github.com/assaidy/workers/lock"
 	_ "github.com/lib/pq"
 	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
@@ -261,10 +263,24 @@ func setupTestRedisDB(t *testing.T) (string, int) {
 	return u.Host, db
 }
 
-func setupTestApp(t *testing.T) *moon.App {
+type testAppConfig struct {
+	rateLimiting bool
+}
+
+type testAppOption func(*testAppConfig)
+
+// withRateLimiting enables rate limiting for a test app. Rate limiting is
+// disabled by default so tests do not interfere with each other.
+func withRateLimiting() testAppOption {
+	return func(c *testAppConfig) {
+		c.rateLimiting = true
+	}
+}
+
+func setupTestApp(t *testing.T, opts ...testAppOption) *moon.App {
 	t.Helper()
 
-	app, _, _ := setupTestAppWithDB(t)
+	app, _, _ := setupTestAppWithDB(t, opts...)
 	return app
 }
 
@@ -272,30 +288,59 @@ func setupTestApp(t *testing.T) *moon.App {
 // the recorder that captures logs emitted through the app logger. Tests that
 // need to inspect side effects which are not exposed by an endpoint can open
 // their own connection to that database.
-func setupTestAppWithDB(t *testing.T) (*moon.App, string, *logRecorder) {
+func setupTestAppWithDB(t *testing.T, opts ...testAppOption) (*moon.App, string, *logRecorder) {
 	t.Helper()
+
+	cfg := testAppConfig{}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 
 	postgresUrl := setupTestDB(t)
 	redisAddress, redisDb := setupTestRedisDB(t)
 
+	db := utils.ConnectToPostgres(postgresUrl)
+	rdb := utils.ConnectToRedis(redisAddress, redisDb)
+
 	logs := newLogRecorder()
+	logger := logs.Logger()
+
 	app := moon.New(
-		moon.WithLogger(logs.Logger()),
+		moon.WithLogger(logger),
 		moon.WithRequestLogging(false),
 	)
-	app.AddDependency(logs.Logger())
 
-	app.AddService(postgres_service.New(postgresUrl))
-	app.AddService(redis_service.New(redisAddress, redisDb))
-	app.AddService(auth_service.New())
-	app.AddService(shortening_service.New())
-	app.AddService(redirection_service.New())
+	workerManager := workers.NewWorkerManager(
+		workers.WithLogger(logger.WithGroup("workers")),
+		workers.WithLockGenerator(lock.NewRedisGenerator(rdb)),
+	)
 
-	routes.EnableRateLimiting = false
-	routes.Map(app)
+	authService := auth_service.New(db, rdb, logger, workerManager)
+	shorteningService := shortening_service.New(db, rdb, logger, workerManager)
+	redirectionService := redirection_service.New(db, rdb, logger, workerManager)
 
-	require.NoError(t, app.StartServices())
-	t.Cleanup(app.StopServices)
+	app.SetDependency(logger)
+	app.SetDependency(db)
+	app.SetDependency(rdb)
+	app.SetDependency[auth_service.Service](authService)
+	app.SetDependency[shortening_service.Service](shorteningService)
+	app.SetDependency[redirection_service.Service](redirectionService)
+
+	rateLimitingStorage := limiter.NewRedisStorage()
+	rateLimitingStorage.SetClient(rdb)
+
+	routes.Map(app, routes.RoutesConfig{
+		EnableRateLimiting: cfg.rateLimiting,
+		Storage:            rateLimitingStorage,
+	})
+
+	workerManager.Start()
+
+	t.Cleanup(func() {
+		workerManager.Stop()
+		_ = rdb.Close()
+		_ = db.Close()
+	})
 
 	return app, postgresUrl, logs
 }

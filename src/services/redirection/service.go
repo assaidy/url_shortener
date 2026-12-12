@@ -13,7 +13,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/assaidy/moon"
 	"github.com/assaidy/url_shortener/src/events"
 	"github.com/assaidy/url_shortener/src/services/redirection/queries"
 	"github.com/assaidy/url_shortener/src/utils"
@@ -83,10 +82,7 @@ type Service interface {
 	) ([]Redirection, error)
 }
 
-var (
-	_ Service      = (*impl)(nil)
-	_ moon.Service = (*impl)(nil)
-)
+var _ Service = (*impl)(nil)
 
 // impl is the PostgreSQL and Redis backed implementation of [Service].
 type impl struct {
@@ -94,7 +90,6 @@ type impl struct {
 	queries                 *queries.Queries
 	rdb                     *redis.Client
 	logger                  *slog.Logger
-	workerManager           *workers.WorkerManager
 	redirectionRecords      chan redirectionRecord
 	redirectionBatches      chan *[]redirectionRecord
 	redirectionPool         sync.Pool
@@ -104,62 +99,30 @@ type impl struct {
 
 // New returns a Service backed by the database and Redis client found in the
 // dependency container.
-func New() moon.ServiceConstructor {
-	return func(deps *moon.DependencyContainer) moon.Service {
-		logger := deps.Get[*slog.Logger]()
-		db := deps.Get[*sql.DB]()
-		rdb := deps.Get[*redis.Client]()
-
-		service := &impl{
-			db:                 db,
-			queries:            queries.New(db),
-			rdb:                rdb,
-			logger:             logger.WithGroup("redirection"),
-			workerManager:      workers.NewWorkerManager(workers.WithLogger(logger.WithGroup("redirection:workers"))),
-			redirectionRecords: make(chan redirectionRecord, redirectionIngressSize),
-			redirectionBatches: make(chan *[]redirectionRecord, redirectionBatchQueueSize),
-			redirectionPool: sync.Pool{New: func() any {
-				return new(make([]redirectionRecord, 0, redirectionBatchSize))
-			}},
-			currentRedirectionBatch: new(make([]redirectionRecord, 0, redirectionBatchSize)),
-		}
-
-		service.workerManager.RegisterWorker(workers.NewWorker(
-			"redirection records buffer",
-			service.redirectionRecordsBufferJob,
-		))
-		service.workerManager.RegisterWorker(workers.NewWorker(
-			"redirection records flusher",
-			service.redirectionRecordsFlusherJob,
-		))
-
-		return service
+func New(db *sql.DB, rdb *redis.Client, logger *slog.Logger, workerManager *workers.WorkerManager) *impl {
+	service := &impl{
+		db:                 db,
+		queries:            queries.New(db),
+		rdb:                rdb,
+		logger:             logger.WithGroup("redirection"),
+		redirectionRecords: make(chan redirectionRecord, redirectionIngressSize),
+		redirectionBatches: make(chan *[]redirectionRecord, redirectionBatchQueueSize),
+		redirectionPool: sync.Pool{New: func() any {
+			return new(make([]redirectionRecord, 0, redirectionBatchSize))
+		}},
+		currentRedirectionBatch: new(make([]redirectionRecord, 0, redirectionBatchSize)),
 	}
-}
 
-// Name implements [moon.Service].
-func (me *impl) Name() string {
-	return "redirection"
-}
+	workerManager.RegisterWorker(workers.NewWorker(
+		"redirection records buffer",
+		service.redirectionRecordsBufferJob,
+	))
+	workerManager.RegisterWorker(workers.NewWorker(
+		"redirection records flusher",
+		service.redirectionRecordsFlusherJob,
+	))
 
-// Start implements [moon.Service].
-func (me *impl) Start(deps *moon.DependencyContainer) error {
-	me.workerManager.Start()
-	deps.Set(Service(me))
-	return nil
-}
-
-// Stop implements [moon.Service].
-func (me *impl) Stop(deps *moon.DependencyContainer) error {
-	deps.Delete[Service]()
-	close(me.redirectionRecords)
-	me.workerManager.Stop()
-	return nil
-}
-
-// IsReady implements [moon.Service].
-func (me *impl) IsReady() bool {
-	return true
+	return service
 }
 
 type redirectionRecord struct {
@@ -231,11 +194,19 @@ func (me *impl) redirectionRecordsBufferJob(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			for record := range me.redirectionRecords {
-				me.addToRedirectionBatch(record)
+			for {
+				select {
+				case record, ok := <-me.redirectionRecords:
+					if !ok {
+						me.flushAndCloseRedirectionBatches()
+						return nil
+					}
+					me.addToRedirectionBatch(record)
+				default:
+					me.flushAndCloseRedirectionBatches()
+					return nil
+				}
 			}
-			me.flushAndCloseRedirectionBatches()
-			return nil
 		case record, ok := <-me.redirectionRecords:
 			if !ok {
 				me.flushAndCloseRedirectionBatches()

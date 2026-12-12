@@ -19,7 +19,7 @@ var redirectionPagination = pagination.New(
 	pagination.WithMaxSortKeys(1),
 )
 
-func mapRedirection(app *moon.App) {
+func mapRedirection(app *moon.App, newLimiter RateLimitingGenerator) {
 	app.MapGet("/r/:alias", handlers.Redirect,
 		moon.WithMiddlewares(newLimiter("redirect:resolve", limiter.WithLimit(120), limiter.WithWindow(60))),
 		moon.WithApiSpec(specs.Redirect),

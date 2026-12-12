@@ -3,7 +3,7 @@ module github.com/assaidy/url_shortener
 go 1.27.3
 
 require (
-	github.com/assaidy/moon v0.0.0-20261202154034-6e163e77b0b7
+	github.com/assaidy/moon v0.0.0-20261212103116-d9cbe2dc56e8
 	github.com/assaidy/workers v1.7.0
 	github.com/charmbracelet/log v1.0.0
 	github.com/go-ozzo/ozzo-validation/v4 v4.5.0
